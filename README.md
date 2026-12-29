@@ -191,4 +191,3 @@ GitHub: [meghana-nav](https://github.com/meghana-nav)
 
 ---
 
-⭐ If you find this project interesting, consider giving it a star!
