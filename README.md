@@ -190,4 +190,4 @@ This project is an educational cybersecurity and machine learning prototype. Its
 GitHub: [meghana-nav](https://github.com/meghana-nav)
 
 ---
-
+Frontend deployment powered by Vercel.
