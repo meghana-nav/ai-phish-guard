@@ -8,89 +8,105 @@ from feature_extraction import extract_features
 app = Flask(__name__)
 CORS(app)
 
-# Load trained AI model
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "model" / "phishing_model.pkl"
+# Model directory
+MODEL_DIR = Path(__file__).resolve().parent / "model"
 
-model = joblib.load(MODEL_PATH)
+# Load both trained models
+text_model = joblib.load(MODEL_DIR / "text_model.pkl")
+rf_model = joblib.load(MODEL_DIR / "rf_model.pkl")
 
 
-# Home route
+# Normalize URL for text model
+def normalize_url(url):
+    url = str(url).strip().lower()
+
+    if url.startswith("https://"):
+        url = url[8:]
+    elif url.startswith("http://"):
+        url = url[7:]
+
+    return url
+
+
 @app.route("/", methods=["GET"])
 def home():
     return jsonify({
-        "message": "AI PhishGuard API is running",
-        "status": "success"
+        "message": "AI PhishGuard Hybrid API is running",
+        "status": "success",
+        "model": "Hybrid Machine Learning"
     })
 
 
-# Prediction route
 @app.route("/predict", methods=["POST"])
 def predict():
     try:
-        data = request.get_json(silent=True)
-
-        if not data or "url" not in data:
-            return jsonify({
-                "error": "URL is required"
-            }), 400
-
-        url = data["url"]
+        data = request.get_json(silent=True) or {}
+        url = data.get("url", "")
 
         if not isinstance(url, str) or not url.strip():
             return jsonify({
-                "error": "Enter a valid URL"
+                "error": "Please enter a valid URL",
+                "status": "error"
             }), 400
 
         url = url.strip()
 
-        # Extract URL features as a dictionary
+        # Text-based prediction
+        text_prob = text_model.predict_proba(
+            [normalize_url(url)]
+        )[0][1]
+
+        # Random Forest prediction
         features = extract_features(url)
 
-        # Convert dictionary into numerical list
-        # Must match the feature order used during training
-        if not isinstance(features, dict):
-            raise TypeError(
-                "extract_features must return a dictionary"
-            )
+        feature_values = [
+            features[name]
+            for name in rf_model.feature_names_in_
+        ]
 
-        if hasattr(model, "feature_names_in_"):
-            feature_values = [
-                features[name]
-                for name in model.feature_names_in_
-            ]
-        else:
-            feature_values = list(features.values())
+        rf_prob = rf_model.predict_proba(
+            [feature_values]
+        )[0][1]
 
-        # Predict using trained Random Forest model
-        prediction = int(
-            model.predict([feature_values])[0]
+        # Hybrid prediction
+        hybrid_prob = (
+            0.8 * text_prob +
+            0.2 * rf_prob
         )
 
-        result = (
+        prediction = (
             "Phishing"
-            if prediction == 1
+            if hybrid_prob >= 0.5
             else "Legitimate"
         )
+
+        confidence = max(
+            hybrid_prob,
+            1 - hybrid_prob
+        ) * 100
 
         return jsonify({
             "url": url,
             "prediction": prediction,
-            "result": result,
+            "result": prediction,
+            "confidence": round(float(confidence), 2),
+            "phishing_score": round(float(hybrid_prob) * 100, 2),
+            "model": "Hybrid",
             "status": "success"
         })
 
-    except Exception as e:
+    except Exception:
+        app.logger.exception("Prediction failed")
+
         return jsonify({
-            "error": str(e),
-            "status": "failed"
+            "error": "Prediction failed",
+            "status": "error"
         }), 500
 
 
-# Run Flask server
 if __name__ == "__main__":
     app.run(
-        debug=True,
-        host="127.0.0.1",
-        port=5000
+        host="0.0.0.0",
+        port=5000,
+        debug=False
     )
