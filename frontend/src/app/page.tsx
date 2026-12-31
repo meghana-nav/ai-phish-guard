@@ -1,11 +1,15 @@
+
 "use client";
 
 import { useState } from "react";
 
 type ScanResult = {
   url: string;
-  prediction: number;
+  prediction: string;
   result: string;
+  confidence: number;
+  phishing_score: number;
+  model: string;
   status: string;
 };
 
@@ -16,6 +20,8 @@ export default function Home() {
   const [error, setError] = useState("");
 
   const scanUrl = async () => {
+    if (loading) return;
+
     setError("");
     setResult(null);
 
@@ -42,10 +48,17 @@ export default function Home() {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || data.status !== "success") {
         throw new Error(
           data.error || "Something went wrong."
         );
+      }
+
+      if (
+        data.prediction !== "Phishing" &&
+        data.prediction !== "Legitimate"
+      ) {
+        throw new Error("Unexpected prediction from the server.");
       }
 
       setResult(data);
@@ -60,7 +73,7 @@ export default function Home() {
     }
   };
 
-  const isPhishing = result?.prediction === 1;
+  const isPhishing = result?.prediction === "Phishing";
 
   return (
     <main className="page">
@@ -77,7 +90,7 @@ export default function Home() {
 
         <p className="description">
           Detect potentially malicious links using
-          machine learning.
+          hybrid machine learning.
         </p>
 
         <div className="scanner">
@@ -118,25 +131,55 @@ export default function Home() {
               {isPhishing ? "⚠️" : "✓"}
             </div>
 
-            <h2>{result.result}</h2>
+            <h2>{result.prediction}</h2>
 
             <p>
               {isPhishing
                 ? "The AI model classified this URL as potentially phishing."
-                : "The AI model classified this URL as legitimate."}
+                : "The AI model classified this URL as likely legitimate."}
             </p>
 
             <small>{result.url}</small>
 
+            {Number.isFinite(result.confidence) && (
+              <div className="confidence">
+                <div className="confidenceHeader">
+                  <span>Model Confidence</span>
+                  <strong>
+                    {result.confidence.toFixed(2)}%
+                  </strong>
+                </div>
+
+                <div className="progressTrack">
+                  <div
+                    className="progressFill"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, result.confidence)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="modelTag">
+              Hybrid Machine Learning
+            </div>
+
             <p className="disclaimer">
               This is an experimental prediction,
               not a guarantee of website safety.
+              Model confidence is not a verified
+              probability of safety.
             </p>
           </div>
         )}
 
         <footer>
-          Built with Next.js, Flask and Random Forest
+          Built with Next.js, Flask, TF-IDF,
+          Logistic Regression and Random Forest
         </footer>
       </section>
 
@@ -284,10 +327,47 @@ export default function Home() {
           margin: 8px 0;
         }
 
+        .confidence {
+          margin-top: 22px;
+          text-align: left;
+        }
+
+        .confidenceHeader {
+          display: flex;
+          justify-content: space-between;
+          font-size: 13px;
+          margin-bottom: 10px;
+        }
+
+        .progressTrack {
+          width: 100%;
+          height: 9px;
+          border-radius: 20px;
+          background: #ffffff20;
+          overflow: hidden;
+        }
+
+        .progressFill {
+          height: 100%;
+          border-radius: 20px;
+          background: currentColor;
+          transition: width 0.5s ease;
+        }
+
+        .modelTag {
+          display: inline-block;
+          margin-top: 20px;
+          padding: 7px 12px;
+          background: #ffffff10;
+          border-radius: 20px;
+          font-size: 11px;
+        }
+
         .disclaimer {
           font-size: 12px;
           margin-top: 15px;
           opacity: 0.8;
+          line-height: 1.5;
         }
 
         .error {
@@ -299,6 +379,7 @@ export default function Home() {
           margin-top: 30px;
           color: #64748b;
           font-size: 12px;
+          line-height: 1.6;
         }
 
         @media (max-width: 500px) {
